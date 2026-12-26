@@ -49,6 +49,7 @@ main{flex:1 0 auto;display:flex;flex-direction:column}
 #ans{transition:opacity .2s}#ans.zz{opacity:.35}
 #staff{display:block;width:100%;max-width:560px;height:clamp(96px,17vh,220px);margin:auto;overflow:visible}
 #staff path{fill:none;stroke:#fff;stroke-width:1.2;opacity:.7}
+#heads{transition:opacity .35s}#heads.fade{opacity:0;transition:opacity .6s}
 #msg{min-height:86px;font-size:18px;line-height:1.3}
 #msg b{display:block;font-size:30px;font-weight:500;letter-spacing:-.025em;line-height:1.1;margin-bottom:4px}
 #msg span{color:#d2d2ce}#msg strong{color:#ff7a47;font-weight:600}
@@ -287,10 +288,14 @@ function answer(id){
  const c=(s[q.id]??=[0,0]);c[1]++;if(ok)c[0]++;else{const f=(P.conf[m]??={}),k=q.id+'>'+id;f[k]=(f[k]||0)+1}
  const d=day();P.dias[d]=(P.dias[d]||0)+1;P.n++;
  if(R.length>=N&&!isMine()){const k=m+lvl();P.best[k]=Math.max(P.best[k]||0,R.filter(Boolean).length)}
- save();view();
+ save();fix=!ok;view();fix=false;
  // toca sempre o que a pessoa escolheu; no acerto, esse som já é a confirmação
  const dur=say(shown,false,true);
- if(ok&&C.auto=='sim'&&R.length<N)timer=setTimeout(ask,dur*1000+300)}
+ if(ok&&C.auto=='sim'&&R.length<N)timer=setTimeout(ask,dur*1000+300);
+ // errou: a nota escolhida some em fade e a certa entra sozinha, com o som
+ if(!ok)timer=setTimeout(()=>{$('heads').classList.add('fade');timer=setTimeout(()=>{shown=q;view();say(q,false,true)},750)},dur*1000-200)}
+let fix=false; // true enquanto a correção automática está a caminho
+function hold(){clearTimeout(timer);$('heads').classList.remove('fade');if(q&&done!=null)view()}
 const day=(o=0)=>{const d=new Date();d.setDate(d.getDate()-o);return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')};
 function fresh(){clearTimeout(timer);noTurn();if(ac)stop();R=[];q=null;done=shown=null;ended=false;keep('to-cfg',C);view()}
 
@@ -308,9 +313,9 @@ function view(){
  else if(done==null){a='O que você ouviu?';b=C.mode=='notas'&&C.ref=='sim'?`Primeiro toca ${nm(0,0)}, depois a nota misteriosa.`:C.mode=='notas'?`Se quiser uma referência, toque em Ouvir ${nm(0,0)}.`:C.mode=='progressoes'?'Primeiro toca o acorde da tônica. Depois de uma pausa, a progressão.':'Pode ouvir quantas vezes quiser.'}
  else{const y=shown||q,right=y.id===q.id,ns=y.sp.map(s=>nm(...s)).join(' · '),L=label(C.mode,q.id);
   const full=C.mode=='acordes'?nm(...ROOT[y.b.root])+suf(y.id)+': '+label(C.mode,y.id).toLowerCase():label(C.mode,y.id);
-  const info=C.mode=='notas'?'':C.mode=='acordes'?ns+'. '+CH[y.id][4]:C.mode=='progressoes'?PR[y.id][1]:C.mode=='escalas'?ns+'. '+SC[y.id][3]:`${ns}. ${IV[y.id][1]} ${IV[y.id][1]>1?'semitons':'semitom'}.`;
+  const info=C.mode=='notas'?(done===q.id?'':'Toque nas teclas para comparar.'):C.mode=='acordes'?ns+'. '+CH[y.id][4]:C.mode=='progressoes'?PR[y.id][1]:C.mode=='escalas'?ns+'. '+SC[y.id][3]:`${ns}. ${IV[y.id][1]} ${IV[y.id][1]>1?'semitons':'semitom'}.`;
   a=(right?(done===q.id?'Certo! ':'A certa: '):y.id===done?'Você tocou ':'Este é ')+full;
-  b=right?info:y.id===done?`A certa é <strong>${L}</strong>. Toque nela para ver e ouvir.`:info}
+  b=right?info:y.id===done?`A certa é <strong>${L}</strong>. ${fix?'Ela toca em seguida.':'Toque nela para ver e ouvir.'}`:info}
  $('msg').innerHTML=`<b>${a}</b><span>${b}</span>`;
  $('aux').textContent=C.mode=='notas'?`Ouvir ${nm(0,0)}`:C.mode=='escalas'?'Mais devagar':'Nota por nota';
  $('aux').disabled=C.mode!='notas'&&!q;
@@ -329,6 +334,7 @@ function answers(){
 /* ---------- pauta ---------- */
 const GAP=14,BOT=106;
 function heads(){
+ $('heads').classList.remove('fade');
  const t=(x,y,s,z,f="'Noto Music',serif")=>`<text x="${x}" y="${y}" font-size="${z}" fill="#fff" font-family="${f}" text-anchor="middle">${s}</text>`;
  const y0=shown||(q&&done!=null&&!ended?q:null),cor=q&&y0&&y0.id!==q.id?'#fff':'#ff5a1f';
  if(!y0){$('heads').innerHTML=q&&!ended?t(180,98,'?',74,'Hanken Grotesk,system-ui,sans-serif'):'';return}
@@ -406,20 +412,20 @@ document.addEventListener('visibilitychange',()=>{if(document.hidden)push()});
 
 /* ---------- eventos ---------- */
 $('modes').onclick=e=>{const b=e.target.closest('button');if(b){C.mode=b.dataset.m;fresh();$('dMenu').close()}};
-$('bMode').onclick=()=>{clearTimeout(timer);$('dMenu').showModal()};
+$('bMode').onclick=()=>{hold();$('dMenu').showModal()};
 $('mProg').onclick=()=>{$('dMenu').close();$('bProg').click()};
 $('mSet').onclick=()=>{$('dMenu').close();$('bSet').click()};
 $('lvls').onclick=e=>{const b=e.target.closest('button');if(!b)return;C.lv[C.mode]=+b.dataset.l;fresh();if(isMine()){setView();$('dSet').showModal()}};
 $('play').onclick=()=>{if(!q||ended)ask();else{clearTimeout(timer);noTurn();hear(done==null)}};
-$('aux').onclick=()=>{if(intro)return;clearTimeout(timer);if(C.mode=='notas')playG([[q?q.b.oct:C.oct=='var'?60:octv()]]);else if(q)say(done!=null&&shown||q,true)};
+$('aux').onclick=()=>{if(intro)return;hold();if(C.mode=='notas')playG([[q?q.b.oct:C.oct=='var'?60:octv()]]);else if(q)say(done!=null&&shown||q,true)};
 $('next').onclick=()=>{
  if(ended){if($('next').textContent=='Subir de nível'){C.lv[C.mode]++;fresh()}ask()}
  else if(R.length>=N){clearTimeout(timer);ended=true;shown=null;view()}else ask()};
 $('box').onclick=e=>{const b=e.target.closest('button');if(!b||b.disabled)return;answer(C.mode=='notas'?+b.dataset.a:b.dataset.a);
  // listas longas: volta ao visor para a pauta ficar à vista
  if($('scr').getBoundingClientRect().top<0)scrollTo({top:0,behavior:calm.matches?'auto':'smooth'})};
-$('bSet').onclick=()=>{clearTimeout(timer);setView();$('dSet').showModal()};
-$('bProg').onclick=()=>{clearTimeout(timer);sure=false;progView();$('dProg').showModal()};
+$('bSet').onclick=()=>{hold();setView();$('dSet').showModal()};
+$('bProg').onclick=()=>{hold();sure=false;progView();$('dProg').showModal()};
 for(const d of[$('dMenu'),$('dSet'),$('dProg')])d.onclick=e=>{if(e.target==d||e.target.closest('[data-x]'))d.close()};
 const start=d=>{if(Array.isArray(d?.R)&&d.R.length<N)R=d.R;view()};
 const hot=window.claude?.hot;hot?.snapshot?.(()=>({R}));
