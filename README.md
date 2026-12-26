@@ -2,7 +2,7 @@
 
 App de treino de ouvido musical em português, feito para o celular.
 
-**Abrir o app:** https://habacuquelima.github.io/treino-de-ouvido/
+**Abrir o app:** https://treino-de-ouvido.pages.dev
 
 ## O que dá para treinar
 
