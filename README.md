@@ -21,3 +21,7 @@ Tudo está em um único arquivo, `index.html`, sem instalação nem etapa de bui
 O progresso fica salvo no navegador de cada aparelho. Limpar os dados do site apaga o progresso.
 
 Sem som? Aumente o volume e desligue o modo silencioso do celular.
+
+## Apoie
+
+Se você gosta do projeto: https://buymeacoffee.com/cafecanela
