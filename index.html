@@ -185,6 +185,8 @@ if(!C.semDo){C.ref='nao';C.semDo=1;keep('to-cfg',C)}
 C.lv={progressoes:0,escalas:0,...C.lv};C.meu={progressoes:['p1','p4','p11'],escalas:['jon','eol','dor','mix'],...C.meu};
 let P=load('to-prog',{ver:0,n:0,st:{},conf:{},best:{},dias:{}});
 let R=[],q=null,done=null,shown=null,timer=0,ended=false;
+const GEM={p5:'p10',p10:'p5'};if(C.meu.progressoes.includes('p5'))C.meu.progressoes=C.meu.progressoes.filter(x=>x!='p10');
+if(C.meu.progressoes.length<2)C.meu.progressoes=['p1','p4','p11'];
 const lvl=()=>C.lv[C.mode],isMine=()=>lvl()>=LV[C.mode].length;
 const items=()=>isMine()?C.meu[C.mode]:LV[C.mode][lvl()][1];
 const nm=(l,a)=>(C.nome=='lat'?LAT:ABC)[l]+(a>0?'♯'.repeat(a):'♭'.repeat(-a));
@@ -247,7 +249,7 @@ function prog(id,b){
    const d=w.reduce((t,z)=>t+Math.min(...prev.map(p=>Math.abs(p-z.m))),0)+Math.abs(w[0].m-tonic[0])*.15;if(d<bc&&w[0].m>B+PR[id][2][c]+2){bc=d;best=w}}
   names.push(nm(...sp[o])+suf(t));o+=n;prev=best.map(z=>z.m);
   best.forEach(z=>{ms.push(z.m);sq.push(z.s);col.push(c)});bs.push(B+PR[id][2][c])});
- return{id,b,ms,sp:sq,col,bs,names,tonic:[B,...tonic]}}
+ return{id,b,ms,sp:sq,col,bs,names}}
 function build(id,b){ // b = {oct,root}
  if(C.mode=='progressoes')return prog(id,b);
  if(C.mode=='escalas'){const c=SC[id],sp=spell(b.root,c[1],c[2]),ms=c[1].map(x=>b.oct+b.root+x);if(b.down){sp.reverse();ms.reverse()}return{id,b,ms,sp,col:ms.map((_,i)=>i)}}
@@ -262,7 +264,7 @@ function groups(x,arp){
  if(C.mode=='notas')return[x.ms];
  if(C.mode=='intervalos')return C.dir=='junto'&&!arp?[x.ms]:x.ms.map(m=>[m]);
  if(C.mode=='escalas')return x.ms.map(m=>[m]);
- if(C.mode=='progressoes'){const g=x.bs.map((l,c)=>[l,...x.ms.filter((_,i)=>x.col[i]==c)]);return arp?g.flatMap(a=>a.map(m=>[m])):[x.tonic,[],...g]}
+ if(C.mode=='progressoes'){const g=x.bs.map((l,c)=>[l,...x.ms.filter((_,i)=>x.col[i]==c)]);return arp?g.flatMap(a=>a.map(m=>[m])):g}
  return arp?x.ms.map(m=>[m]):C.jeito=='arp'?x.ms.map(m=>[m]):[x.ms]}
 const say=(x,arp)=>{const[g,c]=C.mode=='progressoes'?(arp?[.26,.8]:[.9,.86]):C.mode=='escalas'?(arp?[.7,.75]:[.34,.4]):[C.mode=='acordes'?.38:.7,0];const gs=groups(x,arp);playG(gs,g,c,C.mode=='progressoes'&&!arp?i=>beat(i,x):null);return(gs.length-1)*g+1.4};
 function ask(){
@@ -286,11 +288,13 @@ function answer(id){
  if(intro)return;
  if(!q||done!=null){ // fora da pergunta: tocar para comparar
   clearTimeout(timer);const b=q?q.b:{oct:C.oct=='var'?60:octv(),root:0};shown=q&&id===q.id?q:build(id,b);view();say(shown);return}
- const ok=id===q.id,m=C.mode,s=(P.st[m]??={});done=id;shown=ok?q:build(id,q.b);R.push(ok);
+ const ok=id===q.id,m=C.mode,s=(P.st[m]??={});const mudo=m=='progressoes';done=id;shown=ok||mudo?q:build(id,q.b);R.push(ok);
  const c=(s[q.id]??=[0,0]);c[1]++;if(ok)c[0]++;else{const f=(P.conf[m]??={}),k=q.id+'>'+id;f[k]=(f[k]||0)+1}
  const d=day();P.dias[d]=(P.dias[d]||0)+1;P.n++;
  if(R.length>=N&&!isMine()){const k=m+lvl();P.best[k]=Math.max(P.best[k]||0,R.filter(Boolean).length)}
  save();fix=!ok;view();fix=false;
+ // progressões: só marca a certa, sem tocar nada; o som volta quando a pessoa pedir
+ if(mudo){if(ac)stop();if(ok&&C.auto=='sim'&&R.length<N)timer=setTimeout(ask,2200);return}
  // toca sempre o que a pessoa escolheu; no acerto, esse som já é a confirmação
  const dur=say(shown);
  if(ok&&C.auto=='sim'&&R.length<N)timer=setTimeout(ask,dur*1000+300);
@@ -312,11 +316,11 @@ function view(){
  const end=R.length>=N&&done!=null,hits=R.filter(Boolean).length;let a,b;
  if(!q){a=R.length?'Continue a rodada':'Toque para começar';b=C.mode=='notas'?'Ouça e responda no teclado. São dez por rodada.':C.mode=='acordes'?'Ouça o acorde e diga de que tipo ele é.':C.mode=='progressoes'?'Ouça os acordes em sequência e diga quais são os graus.':C.mode=='escalas'?'Ouça a escala e diga qual é.':'Ouça as duas notas e diga a distância entre elas.'}
  else if(ended){a=`${hits} de ${N} certas`;b=isMine()?'Troque os sons em Ajustes quando ficar fácil.':hits>=9?(lvl()<LV[C.mode].length-1?'Pronto para o próximo nível.':'Você domina o último nível.'):hits>=7?'Quase lá. Mais uma rodada fixa o ouvido.':'Compare os sons tocando nas respostas, depois tente de novo.'}
- else if(done==null){a='O que você ouviu?';b=C.mode=='notas'&&C.ref=='sim'?`Primeiro toca ${nm(0,0)}, depois a nota misteriosa.`:C.mode=='notas'?`Se quiser uma referência, toque em Ouvir ${nm(0,0)}.`:C.mode=='progressoes'?'A tônica toca primeiro, só como referência. Depois vem a sequência.':'Pode ouvir quantas vezes quiser.'}
+ else if(done==null){a='O que você ouviu?';b=C.mode=='notas'&&C.ref=='sim'?`Primeiro toca ${nm(0,0)}, depois a nota misteriosa.`:C.mode=='notas'?`Se quiser uma referência, toque em Ouvir ${nm(0,0)}.`:C.mode=='progressoes'?'Ouça a sequência inteira e marque os graus.':'Pode ouvir quantas vezes quiser.'}
  else{const y=shown||q,right=y.id===q.id,ns=y.sp.map(s=>nm(...s)).join(' · '),L=label(C.mode,q.id);
   const full=C.mode=='acordes'?nm(...ROOT[y.b.root])+suf(y.id)+': '+label(C.mode,y.id).toLowerCase():label(C.mode,y.id);
-  const info=C.mode=='notas'?(done===q.id?'':'Toque nas teclas para comparar.'):C.mode=='acordes'?ns+'. '+CH[y.id][4]:C.mode=='progressoes'?PR[y.id][1]:C.mode=='escalas'?ns+'. '+SC[y.id][3]:`${ns}. ${IV[y.id][1]} ${IV[y.id][1]>1?'semitons':'semitom'}.`;
-  a=(right?(done===q.id?'Certo! ':'A certa: '):y.id===done?'Você tocou ':'Este é ')+full;
+  const info=C.mode=='notas'?(done===q.id?'':'Toque nas teclas para comparar.'):C.mode=='acordes'?ns+'. '+CH[y.id][4]:C.mode=='progressoes'?(right&&done!==q.id?`Você marcou ${label(C.mode,done)}. `:'')+PR[y.id][1]:C.mode=='escalas'?ns+'. '+SC[y.id][3]:`${ns}. ${IV[y.id][1]} ${IV[y.id][1]>1?'semitons':'semitom'}.`;
+  a=(right?(done===q.id?'Certo! ':'A certa: '):y.id===done?(C.mode=='progressoes'?'Você marcou ':'Você tocou '):'Este é ')+full;
   b=right?info:y.id===done?`A certa é <strong>${L}</strong>. ${fix?'Ela toca em seguida.':'Toque nela para ver e ouvir.'}`:info}
  $('msg').innerHTML=`<b>${a}</b><span>${b}</span>`;
  $('aux').textContent=C.mode=='notas'?`Ouvir ${nm(0,0)}`:C.mode=='escalas'?'Mais devagar':'Nota por nota';
@@ -335,11 +339,10 @@ function answers(){
 
 /* ---------- pauta ---------- */
 const GAP=14,BOT=106;
-// progressões: mostra a tônica e depois qual acorde da sequência está soando
-function beat(i,x){const n=x.bs.length,c=i-2,big=(X,z,k)=>`<text x="${X}" y="98" font-size="${k}" fill="#fff" text-anchor="middle">${z}</text>`;
- if(shown||done!=null){for(const e of $('heads').querySelectorAll('[data-c]'))e.style.opacity=i<0||+e.dataset.c==c?1:.35;
-  const t=$('heads').querySelector('.ton');if(t)t.style.opacity=i==0?1:0;return}
- $('heads').innerHTML=i<0?big(180,'?',74):i==0?big(180,'tônica',46):x.bs.map((_,k)=>k<=c?big(60+k*240/(n-1),k+1,64):'').join('')}
+// progressões: mostra qual acorde da sequência está soando
+function beat(i,x){const n=x.bs.length,c=i,big=(X,z,k)=>`<text x="${X}" y="98" font-size="${k}" fill="#fff" text-anchor="middle">${z}</text>`;
+ if(shown||done!=null){for(const e of $('heads').querySelectorAll('[data-c]'))e.style.opacity=i<0||+e.dataset.c==c?1:.35;return}
+ $('heads').innerHTML=i<0?big(180,'?',74):x.bs.map((_,k)=>k<=c?big(60+k*240/(n-1),k+1,64):'').join('')}
 function heads(){
  $('heads').classList.remove('fade');
  const t=(x,y,s,z,f="'Noto Music',serif")=>`<text x="${x}" y="${y}" font-size="${z}" fill="#fff" font-family="${f}" text-anchor="middle">${s}</text>`;
@@ -359,7 +362,7 @@ function heads(){
   for(let k=10;k<=st;k+=2)h+=`<line x1="${x-17}" x2="${x+17}" y1="${BOT-k*GAP/2}" y2="${BOT-k*GAP/2}" stroke="#fff" stroke-width="1.5"/>`;
   h+=`<ellipse cx="${x}" cy="${y}" rx="10" ry="6.6" transform="rotate(-18 ${x} ${y})" fill="${cor}"/>`;
   if(a)h+=t(sc?x-17:x-(pg?18:22)-side*(pg?17:19)-(seq?0:(j++%2)*(pg?10:15)),y+(sc||pg?6:7),(a>0?'♯':'♭').repeat(Math.abs(a)),sc||pg?16:21,'Hanken Grotesk,Noto Music,sans-serif')});
- if(pg){h+='</g><g class="ton" style="opacity:0">'+t(300,26,'tônica',24,'Hanken Grotesk,sans-serif')+'</g>';const low=Math.max(140,BOT-(Math.min(...ds)-base)*GAP/2+26);y0.names.forEach((n,i)=>h+=`<g data-c="${i}">`+t(112+i*220/nc,low+3,n,22,'Hanken Grotesk,Noto Music,sans-serif')+'</g>')}
+ if(pg){h+='</g>';const lo=BOT-(Math.min(...ds)-base)*GAP/2+26,low=lo>136?Math.min(30,BOT-(Math.max(...ds)-base)*GAP/2-16):134;y0.names.forEach((n,i)=>h+=`<g data-c="${i}">`+t(112+i*220/nc,low+3,n,22,'Hanken Grotesk,Noto Music,sans-serif')+'</g>')}
  $('heads').innerHTML=h}
 $('lines').innerHTML='<path/>'.repeat(5);
 const ps=[...$('lines').children],flat=()=>ps.forEach((p,i)=>p.setAttribute('d',`M-900 ${BOT-i*GAP}H1260`));flat();
@@ -383,12 +386,12 @@ const OPT=[['inst','Instrumento',{piano:'Piano',violao:'Violão',cordas:'Cordas'
 ['dir','Intervalos e escalas: direção',{sobe:'Subindo',desce:'Descendo',var:'Os dois',junto:'Juntas (só intervalos)'}],
 ['auto','Avançar sozinho ao acertar',{sim:'Sim',nao:'Não'}]];
 function setView(){
- $('setB').innerHTML=`<h3>Meu treino: ${MN[C.mode].toLowerCase()} que entram</h3><div class="seg">${ALL[C.mode].map(i=>`<button data-meu="${i}" aria-pressed="${C.meu[C.mode].includes(i)}">${label(C.mode,i)}</button>`).join('')}</div><p class="note">Escolha pelo menos duas opções e use o nível “Meu treino”.</p>`+
+ $('setB').innerHTML=`<h3>Meu treino: ${MN[C.mode].toLowerCase()} que entram</h3><div class="seg">${ALL[C.mode].map(i=>`<button data-meu="${i}" aria-pressed="${C.meu[C.mode].includes(i)}">${label(C.mode,i)}</button>`).join('')}</div><p class="note">Escolha pelo menos duas opções e use o nível “Meu treino”.${C.mode=='progressoes'?' vi–IV–I–V e i–♭VI–♭III–♭VII têm os mesmos acordes, então só uma delas entra por vez.':''}</p>`+
  OPT.map(([k,t,o])=>`<h3>${t}</h3><div class="seg">${Object.keys(o).map(v=>`<button data-k="${k}" data-v="${v}" aria-pressed="${C[k]==v}">${o[v]}</button>`).join('')}</div>`).join('')+
  '<p class="note">Sem som? Aumente o volume e desligue o modo silencioso do celular.</p>'}
 $('setB').onclick=e=>{const b=e.target.closest('button');if(!b)return;const y=$('dSet').scrollTop;
  if(b.dataset.meu!=null){const a=C.meu[C.mode],id=C.mode=='notas'?+b.dataset.meu:b.dataset.meu;
-  if(a.includes(id)){if(a.length<3)return;C.meu[C.mode]=a.filter(x=>x!==id)}else C.meu[C.mode]=ALL[C.mode].filter(x=>x===id||a.includes(x));
+  if(a.includes(id)){if(a.length<3)return;C.meu[C.mode]=a.filter(x=>x!==id)}else C.meu[C.mode]=ALL[C.mode].filter(x=>x===id||(a.includes(x)&&GEM[id]!==x));
   C.lv[C.mode]=LV[C.mode].length}
  else C[b.dataset.k]=b.dataset.v;
  const sel=b.dataset.meu!=null?`[data-meu="${b.dataset.meu}"]`:`[data-k="${b.dataset.k}"][data-v="${b.dataset.v}"]`;
