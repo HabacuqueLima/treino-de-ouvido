@@ -217,13 +217,15 @@ function wave(m){
  for(let i=0;i<L;i++){x[i]*=Math.min(1,i/A)*Math.min(1,(L-i)/Z);pk=Math.max(pk,Math.abs(x[i]))}
  for(let i=0;i<L;i++)x[i]/=pk;
  cache.set(key,b);return b}
-function stop(){for(const g of live){try{g.gain.setTargetAtTime(0,ac.currentTime,.02);g.s.stop(ac.currentTime+.15)}catch{}}live.clear()}
+function stop(){beats.forEach(clearTimeout);beats=[];for(const g of live){try{g.gain.setTargetAtTime(0,ac.currentTime,.02);g.s.stop(ac.currentTime+.15)}catch{}}live.clear()}
 function tone(m,t,vol,cut){const s=ac.createBufferSource(),g=ac.createGain();s.buffer=wave(m);g.gain.setValueAtTime(vol,t);if(cut)g.gain.setTargetAtTime(0,t+cut,.05);g.s=s;s.connect(g);g.connect(out);s.start(t);live.add(g);s.onended=()=>live.delete(g)}
 // grupos: lista de listas de notas, tocadas em sequência
-async function playG(gs,gap=.75,cut=0){
+let beats=[];
+async function playG(gs,gap=.75,cut=0,on){
  try{await audio()}catch{return}
  gs.flat().forEach(wave);stop();let t=ac.currentTime+.06;
  for(const g of gs){g.forEach(m=>tone(m,t,.62/Math.sqrt(g.length),cut));t+=gap}
+ if(on)beats=[...gs,0].map((_,i)=>setTimeout(on,60+i*gap*1000,i<gs.length?i:-1));
  vibrate()}
 
 /* ---------- perguntas ---------- */
@@ -262,7 +264,7 @@ function groups(x,arp){
  if(C.mode=='escalas')return x.ms.map(m=>[m]);
  if(C.mode=='progressoes'){const g=x.bs.map((l,c)=>[l,...x.ms.filter((_,i)=>x.col[i]==c)]);return arp?g.flatMap(a=>a.map(m=>[m])):[x.tonic,[],...g]}
  return arp?x.ms.map(m=>[m]):C.jeito=='arp'?x.ms.map(m=>[m]):[x.ms]}
-const say=(x,arp,conf)=>{const[g,c]=C.mode=='progressoes'?(arp?[.26,.8]:[1,.95]):C.mode=='escalas'?(arp?[.7,.75]:[.34,.4]):[C.mode=='acordes'?.38:.7,0];let gs=groups(x,arp);if(conf&&C.mode=='progressoes')gs=gs.slice(2);playG(gs,g,c);return(gs.length-1)*g+1.4};
+const say=(x,arp)=>{const[g,c]=C.mode=='progressoes'?(arp?[.26,.8]:[.9,.86]):C.mode=='escalas'?(arp?[.7,.75]:[.34,.4]):[C.mode=='acordes'?.38:.7,0];const gs=groups(x,arp);playG(gs,g,c,C.mode=='progressoes'&&!arp?i=>beat(i,x):null);return(gs.length-1)*g+1.4};
 function ask(){
  clearTimeout(timer);if(R.length>=N||ended){R=[];ended=false}
  const st=P.st[C.mode]||{},it=items(),w=it.map(i=>{const s=st[i];return(s&&s[1]>3?1+3*(1-s[0]/s[1]):2)*(q&&q.id===i?.5:1)});
@@ -283,17 +285,17 @@ function hear(first){
 function answer(id){
  if(intro)return;
  if(!q||done!=null){ // fora da pergunta: tocar para comparar
-  clearTimeout(timer);const b=q?q.b:{oct:C.oct=='var'?60:octv(),root:0};shown=q&&id===q.id?q:build(id,b);view();say(shown,false,!!q);return}
+  clearTimeout(timer);const b=q?q.b:{oct:C.oct=='var'?60:octv(),root:0};shown=q&&id===q.id?q:build(id,b);view();say(shown);return}
  const ok=id===q.id,m=C.mode,s=(P.st[m]??={});done=id;shown=ok?q:build(id,q.b);R.push(ok);
  const c=(s[q.id]??=[0,0]);c[1]++;if(ok)c[0]++;else{const f=(P.conf[m]??={}),k=q.id+'>'+id;f[k]=(f[k]||0)+1}
  const d=day();P.dias[d]=(P.dias[d]||0)+1;P.n++;
  if(R.length>=N&&!isMine()){const k=m+lvl();P.best[k]=Math.max(P.best[k]||0,R.filter(Boolean).length)}
  save();fix=!ok;view();fix=false;
  // toca sempre o que a pessoa escolheu; no acerto, esse som já é a confirmação
- const dur=say(shown,false,true);
+ const dur=say(shown);
  if(ok&&C.auto=='sim'&&R.length<N)timer=setTimeout(ask,dur*1000+300);
  // errou: a nota escolhida some em fade e a certa entra sozinha, com o som
- if(!ok)timer=setTimeout(()=>{$('heads').classList.add('fade');timer=setTimeout(()=>{shown=q;view();say(q,false,true)},750)},dur*1000-200)}
+ if(!ok)timer=setTimeout(()=>{$('heads').classList.add('fade');timer=setTimeout(()=>{shown=q;view();say(q)},750)},dur*1000-200)}
 let fix=false; // true enquanto a correção automática está a caminho
 function hold(){clearTimeout(timer);$('heads').classList.remove('fade');if(q&&done!=null)view()}
 const day=(o=0)=>{const d=new Date();d.setDate(d.getDate()-o);return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')};
@@ -310,7 +312,7 @@ function view(){
  const end=R.length>=N&&done!=null,hits=R.filter(Boolean).length;let a,b;
  if(!q){a=R.length?'Continue a rodada':'Toque para começar';b=C.mode=='notas'?'Ouça e responda no teclado. São dez por rodada.':C.mode=='acordes'?'Ouça o acorde e diga de que tipo ele é.':C.mode=='progressoes'?'Ouça os acordes em sequência e diga quais são os graus.':C.mode=='escalas'?'Ouça a escala e diga qual é.':'Ouça as duas notas e diga a distância entre elas.'}
  else if(ended){a=`${hits} de ${N} certas`;b=isMine()?'Troque os sons em Ajustes quando ficar fácil.':hits>=9?(lvl()<LV[C.mode].length-1?'Pronto para o próximo nível.':'Você domina o último nível.'):hits>=7?'Quase lá. Mais uma rodada fixa o ouvido.':'Compare os sons tocando nas respostas, depois tente de novo.'}
- else if(done==null){a='O que você ouviu?';b=C.mode=='notas'&&C.ref=='sim'?`Primeiro toca ${nm(0,0)}, depois a nota misteriosa.`:C.mode=='notas'?`Se quiser uma referência, toque em Ouvir ${nm(0,0)}.`:C.mode=='progressoes'?'Primeiro toca o acorde da tônica. Depois de uma pausa, a progressão.':'Pode ouvir quantas vezes quiser.'}
+ else if(done==null){a='O que você ouviu?';b=C.mode=='notas'&&C.ref=='sim'?`Primeiro toca ${nm(0,0)}, depois a nota misteriosa.`:C.mode=='notas'?`Se quiser uma referência, toque em Ouvir ${nm(0,0)}.`:C.mode=='progressoes'?'A tônica toca primeiro, só como referência. Depois vem a sequência.':'Pode ouvir quantas vezes quiser.'}
  else{const y=shown||q,right=y.id===q.id,ns=y.sp.map(s=>nm(...s)).join(' · '),L=label(C.mode,q.id);
   const full=C.mode=='acordes'?nm(...ROOT[y.b.root])+suf(y.id)+': '+label(C.mode,y.id).toLowerCase():label(C.mode,y.id);
   const info=C.mode=='notas'?(done===q.id?'':'Toque nas teclas para comparar.'):C.mode=='acordes'?ns+'. '+CH[y.id][4]:C.mode=='progressoes'?PR[y.id][1]:C.mode=='escalas'?ns+'. '+SC[y.id][3]:`${ns}. ${IV[y.id][1]} ${IV[y.id][1]>1?'semitons':'semitom'}.`;
@@ -333,6 +335,11 @@ function answers(){
 
 /* ---------- pauta ---------- */
 const GAP=14,BOT=106;
+// progressões: mostra a tônica e depois qual acorde da sequência está soando
+function beat(i,x){const n=x.bs.length,c=i-2,big=(X,z,k)=>`<text x="${X}" y="98" font-size="${k}" fill="#fff" text-anchor="middle">${z}</text>`;
+ if(shown||done!=null){for(const e of $('heads').querySelectorAll('[data-c]'))e.style.opacity=i<0||+e.dataset.c==c?1:.35;
+  const t=$('heads').querySelector('.ton');if(t)t.style.opacity=i==0?1:0;return}
+ $('heads').innerHTML=i<0?big(180,'?',74):i==0?big(180,'tônica',46):x.bs.map((_,k)=>k<=c?big(60+k*240/(n-1),k+1,64):'').join('')}
 function heads(){
  $('heads').classList.remove('fade');
  const t=(x,y,s,z,f="'Noto Music',serif")=>`<text x="${x}" y="${y}" font-size="${z}" fill="#fff" font-family="${f}" text-anchor="middle">${s}</text>`;
@@ -344,14 +351,15 @@ function heads(){
  h+=bass?t(46,BOT-GAP*3+1,'𝄢',46):t(46,BOT-GAP+1,'𝄞',46);
  const seq=C.mode=='intervalos',sc=C.mode=='escalas',pg=C.mode=='progressoes',nc=y0.col?y0.col.at(-1):0;let last=-9,side=0,j=0;
  ds.forEach((d,i)=>{
-  if(i&&y0.col&&y0.col[i]!=y0.col[i-1]){last=-9;side=0;j=0}
+  if(i&&y0.col&&y0.col[i]!=y0.col[i-1]){last=-9;side=0;j=0;if(pg)h+='</g>'}
+  if(pg&&(!i||y0.col[i]!=y0.col[i-1]))h+=`<g data-c="${y0.col[i]}">`;
   const st=d-base,y=BOT-st*GAP/2;side=!seq&&d-last==1&&!side?1:0;last=d;
   const x=seq?150+i*80:sc?98+i*238/nc:pg?112+y0.col[i]*220/nc+side*17:180+side*19,a=y0.sp[i][1];
   for(let k=-2;k>=st;k-=2)h+=`<line x1="${x-17}" x2="${x+17}" y1="${BOT-k*GAP/2}" y2="${BOT-k*GAP/2}" stroke="#fff" stroke-width="1.5"/>`;
   for(let k=10;k<=st;k+=2)h+=`<line x1="${x-17}" x2="${x+17}" y1="${BOT-k*GAP/2}" y2="${BOT-k*GAP/2}" stroke="#fff" stroke-width="1.5"/>`;
   h+=`<ellipse cx="${x}" cy="${y}" rx="10" ry="6.6" transform="rotate(-18 ${x} ${y})" fill="${cor}"/>`;
   if(a)h+=t(sc?x-17:x-(pg?18:22)-side*(pg?17:19)-(seq?0:(j++%2)*(pg?10:15)),y+(sc||pg?6:7),(a>0?'♯':'♭').repeat(Math.abs(a)),sc||pg?16:21,'Hanken Grotesk,Noto Music,sans-serif')});
- if(pg){const low=Math.max(140,BOT-(Math.min(...ds)-base)*GAP/2+26);y0.names.forEach((n,i)=>h+=t(112+i*220/nc,low+3,n,22,'Hanken Grotesk,Noto Music,sans-serif'))}
+ if(pg){h+='</g><g class="ton" style="opacity:0">'+t(300,26,'tônica',24,'Hanken Grotesk,sans-serif')+'</g>';const low=Math.max(140,BOT-(Math.min(...ds)-base)*GAP/2+26);y0.names.forEach((n,i)=>h+=`<g data-c="${i}">`+t(112+i*220/nc,low+3,n,22,'Hanken Grotesk,Noto Music,sans-serif')+'</g>')}
  $('heads').innerHTML=h}
 $('lines').innerHTML='<path/>'.repeat(5);
 const ps=[...$('lines').children],flat=()=>ps.forEach((p,i)=>p.setAttribute('d',`M-900 ${BOT-i*GAP}H1260`));flat();
